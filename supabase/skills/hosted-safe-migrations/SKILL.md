@@ -1,11 +1,13 @@
 ---
 name: hosted-safe-migrations
-description: Rules for writing or editing Supabase migrations (anything under supabase/migrations/), storage buckets and storage policies, and seed data (supabase/seeds/, supabase/config.toml's seed settings), so they behave the same on a hosted Supabase project as on the local stack. Use before creating a table, policy, function, extension, storage bucket or seed file, and before seeding or resetting a hosted project.
+description: Rules for writing or editing Supabase migrations (anything under supabase/migrations/), storage buckets and storage policies, and seed data (supabase/seeds/, supabase/config.toml's seed settings), so they behave the same on a hosted Supabase project as on the local stack. Use before creating a table, policy, function, extension, storage bucket or seed file, and before seeding or resetting a hosted project. Also covers apps that share one Supabase project with other apps (an app schema in config.toml's [api] schemas).
 ---
 
 # Hosted-safe migrations and seeds
 
 The local Supabase stack and a hosted project differ in ways that only show up after deploying. Follow these when writing migrations and seeds, and when seeding a hosted project.
+
+If the app shares its Supabase project with other apps, also follow [Apps sharing one Supabase project](#apps-sharing-one-supabase-project) below; where this file says `public`, read the app's own schema.
 
 ## Row Level Security
 
@@ -40,6 +42,20 @@ The local Supabase stack and a hosted project differ in ways that only show up a
 - Make every reference-data seed idempotent (`on conflict ... do nothing`) and add it to every `[remotes.*.db.seed].sql_paths` list.
 - **Seed a hosted project through the Supabase Management API, never over a direct Postgres connection.** Use `supabase db query --linked -f <file.sql>` (HTTPS), not the CLI's direct-Postgres paths: the seed step of `supabase db reset --linked`, `supabase db push --include-seed`, or anything with `--db-url`/the pooler. The direct connection is unreliable for large seed files (batch timeouts and `failed SASL auth` against the pooler have left hosted tables empty). Seed in small chunks (a few idempotent `insert ... on conflict ... do nothing` statements per call) with retries, and verify afterwards by counting rows over the hosted REST API.
 - If a `db reset --linked` ends with the seed step failing, don't rerun the reset; seed through `db query --linked` as above.
+
+## Apps sharing one Supabase project
+
+An app shares its hosted project with other apps when its `supabase/config.toml` lists its own schema in `[api] schemas` (anything besides `public` and `graphql_public`, e.g. `["kite_compare", "graphql_public"]`). The `supabase` Gradle plugin then lints every migration against the multi-app rules (`./gradlew verifySupabaseMigrations`, also run by `check`).
+
+- Before writing a migration in such an app, run `./gradlew syncSharedDocs` and read the `shared-supabase-project` pattern listed in `build/shared-docs/INDEX.md` (from `com.jaccozilla.kmp:supabase-utils`). It has the full checklist and a worked example.
+- Everything lives in the app's schema and is schema-qualified outside function bodies: tables, foreign keys, the tables of indexes and policies, policy subqueries, views, grants, casts and columns typed with the app's own enums (`kite_compare.meal`). An unqualified name resolves to `public`, which belongs to nobody.
+- Name migration files by timestamp (`supabase migration new <name>`), never `00001_...`: every app's migrations are merged into one history.
+- Project-wide names start with `<schema>_`: buckets, roles, policies on `storage.objects` (which must also test `bucket_id = '<schema>_...'`) and triggers on `auth.users`. Functions set `search_path = <schema>` (plus `extensions`, `pg_temp` if needed).
+- **Auth is shared by every app in the project.** A signed-in user may be another app's user, so:
+  - no sign-up trigger on `auth.users` (it fires for every app's sign-ups); the app creates its profile row when a user first opens it, through its own `<schema>.join_app()` function;
+  - policies check membership in this app (the pattern's `<schema>.is_member()`), not just `to authenticated using (true)` or `auth.uid() is not null`; public reference data stays `to anon, authenticated using (true)`;
+  - shared Auth settings (providers, redirect URLs, Site URL, email templates) belong in the shared Supabase repo's `config.toml`, not the app's.
+- Run `./gradlew verifySupabaseMigrations` after writing the migration. Fix errors rather than suppressing them; add `-- tenant-lint: allow <rule> -- <why>` only when the user agrees the exception is deliberate. Warnings (`membership`, `auth-trigger`, `opaque-block`) need the same judgement.
 
 ## Credentials
 
