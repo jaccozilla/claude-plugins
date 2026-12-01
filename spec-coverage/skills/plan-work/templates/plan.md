@@ -1,6 +1,7 @@
 # <Plan title>
 
 Status: draft
+Mode: step
 
 ## Goal
 

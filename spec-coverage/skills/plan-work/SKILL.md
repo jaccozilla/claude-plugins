@@ -260,9 +260,11 @@ that implements it. Mark which steps could be deferred as separate todos.
 
 Present a short summary: the goal, the decisions that matter, the findings
 that changed the plan, the steps, and anything still uncertain. Ask for an
-explicit go-ahead. Set `Status: approved` only after the user says yes in
-chat. Any later change that alters scope, a decision or a step, sends the
-plan back to `reviewing` for the passes it affects.
+explicit go-ahead, and ask which **execution mode** to use (see "6. Execute"):
+`step` (the default, ask before each step) or `auto`. Set `Status: approved`
+and the plan's `Mode:` line only after the user says yes in chat. Any later
+change that alters scope, a decision or a step, sends the plan back to
+`reviewing` for the passes it affects.
 
 ### 6. Execute
 
@@ -271,6 +273,39 @@ project's normal rules (change approval, tests, specs, commits). Tick the step
 off in `steps.md` when it is built and verified. If a new decision turns up,
 stop, add it to `questions.md`, and ask before continuing. If the work
 drifts from the plan, update the plan first and say so.
+
+The plan's `Mode:` line (in `plan.md`, set at approval; the user can change it
+in chat at any time, and a plan without one is `step`) says how to move from
+one step to the next:
+
+- **`step`**: when a step is built and verified, report what it did and ask
+  before committing and before starting the next step. Nothing runs ahead of
+  the user.
+- **`auto`**: a step that has **nothing for the user to verify** is committed
+  and the next step starts without asking. "Nothing to verify" means the step
+  has no UI the user must look at, no manual check the plan names, no open
+  question, and every test and check passes. The project's other rules still
+  apply on top: if they require confirmation for a commit or a push, ask for
+  it once and treat a standing "yes, auto-commit" from the user as covering
+  commits for this plan only, never pushes. A step with UI, or with a manual
+  check in its text, **always stops**: say what to look at, wait for the user's
+  review, and only then commit and go on.
+
+In either mode, **stop and ask after a step completes** (do not commit it or
+start the next one) when the outcome needs the user's eyes:
+
+- the work done differs significantly from what the step said: other files or
+  modules touched, a different approach, a changed interface, a step split,
+  merged or dropped, or noticeably more or less than described;
+- it turned up edge cases, risks or behavior nobody planned for, or a decision
+  the plan did not make (add it to `questions.md` first);
+- a check the plan relied on gave a different result than expected (a budget
+  missed, an assumption disproved, a test that had to change meaning);
+- later steps, specs or ADRs now need to change.
+
+Say plainly what differed and why, update `plan.md`, `steps.md` and any draft
+spec or ADR it affects, and let the user decide before going on. A step that
+went as written and passed needs no such report beyond one line.
 
 ### 7. Finishing
 
